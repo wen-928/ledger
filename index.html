@@ -586,6 +586,16 @@
   </div>
 </div>
 
+<!-- 舊人情紀錄搬到工作（只問一次，第六批） -->
+<div class="sheet" id="wmSheet" role="dialog" aria-modal="true">
+  <h3><span>💼 新分類「工作」</span><button id="wmSkip0" aria-label="關閉">×</button></h3>
+  <p class="lead" id="wmLead"></p>
+  <div id="wmList" class="dm-list"></div>
+  <div class="actions">
+    <button class="btn ghost" id="wmSkip">不用</button>
+    <button class="btn primary" id="wmGo">搬到工作</button>
+  </div>
+</div>
 <!-- 舊餐飲紀錄搬到飲料（只問一次） -->
 <div class="sheet" id="dmSheet" role="dialog" aria-modal="true">
   <h3><span>🧋 新分類「飲料」</span><button id="dmSkip0" aria-label="關閉">×</button></h3>
@@ -729,6 +739,7 @@
     loc: null,            // 莊園天氣地區 { name, lat, lon }
     seen: [],             // 打開過月報表的月份（YYYY-MM，白澤／學堂用）
     drinkMig: false,      // 舊餐飲紀錄裡的飲料已經問過要不要搬到「飲料」
+    workMig: false,       // 舊人情紀錄裡的工作支出已經問過要不要搬到「工作」（第六批）
     ym: (() => { const d = new Date(); return [d.getFullYear(), d.getMonth()+1]; })(),
     catTab: "expense",
     q: ""
@@ -738,7 +749,7 @@
   const LS_KEY = "ledger.v1";
   const local = {
     load(){ try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch { return null; } },
-    save(){ try { localStorage.setItem(LS_KEY, JSON.stringify({ entries:[...state.entries.values()], budget: state.budget, petName: state.petName, recurring: state.recurring, sweep: state.sweep, loc: state.loc, seen: state.seen, drinkMig: state.drinkMig })); } catch {} }
+    save(){ try { localStorage.setItem(LS_KEY, JSON.stringify({ entries:[...state.entries.values()], budget: state.budget, petName: state.petName, recurring: state.recurring, sweep: state.sweep, loc: state.loc, seen: state.seen, drinkMig: state.drinkMig, workMig: state.workMig })); } catch {} }
   };
   let cloud = null; // { entriesCol, settingsDoc }
   let readOnly = false;
@@ -759,7 +770,7 @@
   const cleanLoc = l => l && typeof l.lat === "number" && typeof l.lon === "number" && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180
     ? { name: String(l.name || "").slice(0, 20) || "我的位置", lat: Math.round(l.lat * 100) / 100, lon: Math.round(l.lon * 100) / 100 } : null;
   const settingsData = () => { const o = { budget: state.budget, petName: state.petName, recurring: state.recurring.map(cleanRule) };
-    if (validYm(state.sweep)) o.sweep = state.sweep; o.loc = state.loc || null; o.seen = cleanSeen(state.seen); if (state.drinkMig) o.drinkMig = true; return o; };
+    if (validYm(state.sweep)) o.sweep = state.sweep; o.loc = state.loc || null; o.seen = cleanSeen(state.seen); if (state.drinkMig) o.drinkMig = true; if (state.workMig) o.workMig = true; return o; };
 
   async function putEntry(e){
     state.entries.set(e.id, e); render();
@@ -805,6 +816,7 @@
     state.loc = cleanLoc(saved.loc);
     state.seen = cleanSeen(saved.seen);
     state.drinkMig = !!saved.drinkMig;
+    state.workMig = !!saved.workMig;
   }
 
   // ---------- Firebase 雲端同步 ----------
@@ -850,7 +862,7 @@
     const canMigrate = !prevUid || prevUid === u.uid;   // 不把別人的本機資料搬進這個帳號
     const pre = canMigrate ? [...state.entries.values()] : [];
     const preSettings = settingsData();
-    if (!canMigrate) { state.entries = new Map(); state.budget = 0; state.petName = "小錢"; state.recurring = []; state.sweep = ""; state.loc = null; state.seen = []; state.drinkMig = false; outbox.clear(); }
+    if (!canMigrate) { state.entries = new Map(); state.budget = 0; state.petName = "小錢"; state.recurring = []; state.sweep = ""; state.loc = null; state.seen = []; state.drinkMig = false; state.workMig = false; outbox.clear(); }
     lsSet(UID_KEY, u.uid);
     cloud = {
       entriesCol: { doc: id => ({ set: d => F.setDoc(F.doc(col, id), d), delete: () => F.deleteDoc(F.doc(col, id)) }) },
@@ -891,6 +903,7 @@
         if (typeof d.petName === "string" && d.petName) state.petName = d.petName.slice(0, 10);
         if (validYm(d.sweep) && d.sweep > state.sweep) state.sweep = d.sweep;
         if (d.drinkMig) state.drinkMig = true;
+        if (d.workMig) state.workMig = true;
         { const cs = cleanSeen(d.seen), all = cleanSeen([...cs, ...state.seen]);   // 月報表紀錄：兩邊合併，本機多的補上傳
           state.seen = all; if (!s.metadata.fromCache && all.length > cs.length) cloud.settingsDoc.set(settingsData()).catch(handleWriteErr); }
         if (d.loc !== undefined) { state.loc = cleanLoc(d.loc); fetchWx(); }
@@ -3640,7 +3653,7 @@
   function closeDrinkMig(){
     dmList = null; closeSheet();
     if (!state.drinkMig) { state.drinkMig = true; putSettings(); }
-    setTimeout(runSweep, 400);
+    setTimeout(() => { runWorkMig(); runSweep(); }, 400);
   }
   $("dmSkip").onclick = () => closeDrinkMig();
   $("dmSkip0").onclick = () => closeDrinkMig();
@@ -3655,7 +3668,45 @@
     closeDrinkMig();
     toast(moved.length ? `🧋 已把 ${moved.length} 筆搬到「飲料」` : "好，都留在餐飲");
   };
-  async function afterLoad(){ await runRecurring(); runDrinkMig(); runSweep(); }
+  // ---------- 舊人情紀錄 → 工作（一次性，第六批） ----------
+  // 人情全部列出（看起來是私人的紅包、禮金預設不勾）；其他分類備註提到學生、介紹金的也列出來
+  const WORK_RE = /學生|介紹金|介紹費|招生|家長|補習|上課|課堂|班上|全班/;
+  const PRIV_RE = /紅包|白包|禮金|奠儀|喜酒|婚|喪|生日|爸|媽|阿嬤|阿公|奶奶|爺爺|外婆|外公|父親|母親|過年|壓歲/;
+  let wmList = null;
+  function runWorkMig(){
+    if (state.workMig || readOnly || openSheetEl || $("lvup").classList.contains("show")) return;
+    if (hasCfg && lsGet(UID_KEY) && !cloudReady) return;
+    const list = [...state.entries.values()].filter(e => e.type === "expense" && !e.rec && e.cat !== "工作" && (e.cat === "人情" || WORK_RE.test(e.note || "")))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+    if (!list.length) { state.workMig = true; putSettings(); return; }
+    wmList = list;
+    const on = e => WORK_RE.test(e.note || "") || !PRIV_RE.test(e.note || "");
+    const n = list.filter(on).length;
+    $("wmLead").textContent = `請學生吃喝、介紹金有自己的分類了！${state.petName}把以前的人情紀錄${list.some(e => e.cat !== "人情") ? "（還有備註提到學生的）" : ""}都找出來，先幫你勾了 ${n} 筆像是工作的。打勾的會一次搬到「💼 工作」，私人的紅包、禮金請取消勾選。`;
+    $("wmList").innerHTML = list.map((e, i) => `<label><input type="checkbox" data-i="${i}"${on(e) ? " checked" : ""}><span class="d">${e.date.slice(2, 4)}/${+e.date.slice(5, 7)}/${+e.date.slice(8)}</span><span class="n">${esc(e.note || "（沒有備註）")}${e.cat !== "人情" ? `<span class="tag">${esc(catName(e.cat))}</span>` : ""}</span><span class="a">${fmt(e.amount)}</span></label>`).join("");
+    openSheet($("wmSheet"));
+  }
+  function closeWorkMig(){
+    wmList = null; closeSheet();
+    if (!state.workMig) { state.workMig = true; putSettings(); }
+    setTimeout(runSweep, 400);
+  }
+  $("wmSkip").onclick = () => closeWorkMig();
+  $("wmSkip0").onclick = () => closeWorkMig();
+  $("wmGo").onclick = async () => {
+    const pick = [...$("wmList").querySelectorAll("input:checked")].map(b => wmList[+b.dataset.i]).filter(Boolean);
+    const moved = pick.map(e => ({ ...e, cat: "工作", oneoff: false }));
+    const m0 = manorLevels();
+    state.workMig = true;
+    moved.forEach(e => state.entries.set(e.id, e));
+    local.save();
+    if (cloud) { try { await cloud.bulkSet(moved); } catch (err) { handleWriteErr(err); } }
+    else moved.forEach(e => queueIfOffline({ e: clean(e) }));
+    closeWorkMig(); render();
+    const news = manorNews(m0, manorLevels());
+    toast(moved.length ? `💼 已把 ${moved.length} 筆搬到「工作」` + (news ? `\n${news}` : "") : "好，都留在原本的分類", news ? 4000 : undefined);
+  };
+  async function afterLoad(){ await runRecurring(); runDrinkMig(); runWorkMig(); runSweep(); }
 
   function renderRecList(){
     const rs = [...state.recurring].sort((a, b) => a.paused - b.paused || a.day - b.day);
