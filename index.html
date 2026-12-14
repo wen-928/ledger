@@ -384,6 +384,7 @@
   .hint{font-size:12px;color:var(--accent);margin:-4px 0 10px}
   .rec-line{display:flex;width:100%;text-align:left;align-items:center;gap:4px}
   .rec-line .go{margin-left:auto;color:var(--muted)}
+  .app-ver{text-align:center;font-size:11px;color:var(--muted);margin:10px 0 0}
   .dm-list{max-height:46vh;overflow:auto;margin:0 0 12px;border-top:1px solid var(--line)}
   .dm-list label{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
   .dm-list input{width:18px;height:18px;accent-color:var(--accent);flex:none}
@@ -475,6 +476,8 @@
     <button id="backupBtn">備份全部資料</button>
     <button id="importBtn">匯入備份</button>
   </div>
+  <div class="tools"><button id="workMigBtn">💼 從舊的人情紀錄找工作支出</button></div>
+  <p class="app-ver" id="appVer"></p>
 </div>
 </div>
 
@@ -746,6 +749,7 @@
   };
 
   // ---------- storage ----------
+  const APP_VER = "v18";   // 跟 sw.js 的 VERSION 一起 +1，給使用者確認有沒有更新到
   const LS_KEY = "ledger.v1";
   const local = {
     load(){ try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch { return null; } },
@@ -3673,12 +3677,14 @@
   const WORK_RE = /學生|介紹金|介紹費|招生|家長|補習|上課|課堂|班上|全班/;
   const PRIV_RE = /紅包|白包|禮金|奠儀|喜酒|婚|喪|生日|爸|媽|阿嬤|阿公|奶奶|爺爺|外婆|外公|父親|母親|過年|壓歲/;
   let wmList = null;
-  function runWorkMig(){
-    if (state.workMig || readOnly || openSheetEl || $("lvup").classList.contains("show")) return;
-    if (hasCfg && lsGet(UID_KEY) && !cloudReady) return;
+  function runWorkMig(force){
+    if (readOnly) { if (force) toast("目前為唯讀，無法搬移"); return; }
+    if (!force && (state.workMig || openSheetEl || $("lvup").classList.contains("show"))) return;
+    if (hasCfg && lsGet(UID_KEY) && !cloudReady) { if (force) toast("雲端資料還在載入，等一下再按一次"); return; }
     const list = [...state.entries.values()].filter(e => e.type === "expense" && !e.rec && e.cat !== "工作" && (e.cat === "人情" || WORK_RE.test(e.note || "")))
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-    if (!list.length) { state.workMig = true; putSettings(); return; }
+    if (!list.length) { if (force) toast(`${state.petName}沒找到人情紀錄或備註提到學生、介紹金的支出耶`, 3200); else { state.workMig = true; putSettings(); } return; }
+    if (force && openSheetEl) closeSheet();
     wmList = list;
     const on = e => WORK_RE.test(e.note || "") || !PRIV_RE.test(e.note || "");
     const n = list.filter(on).length;
@@ -3691,6 +3697,7 @@
     if (!state.workMig) { state.workMig = true; putSettings(); }
     setTimeout(runSweep, 400);
   }
+  $("workMigBtn").onclick = () => runWorkMig(true);
   $("wmSkip").onclick = () => closeWorkMig();
   $("wmSkip0").onclick = () => closeWorkMig();
   $("wmGo").onclick = async () => {
@@ -3797,6 +3804,7 @@
   setTimeout(() => { sayRandom(computeGame()); wander(); }, 1200);
   fetchWx();
 
+  $("appVer").textContent = "App 版本 " + APP_VER;
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   }
