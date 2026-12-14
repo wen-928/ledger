@@ -372,6 +372,7 @@
   .tag{display:inline-block;font-size:10px;font-weight:500;background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px}
   .oneoff{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border-radius:12px;padding:10px 12px;margin-bottom:10px;cursor:pointer}
   .oneoff[hidden]{display:none}
+  .work-notes{display:flex;gap:6px;margin-top:6px}.work-notes button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 10px;font-size:12px;color:inherit;cursor:pointer}
   .oneoff input{position:absolute;opacity:0;pointer-events:none}
   .oneoff .sw{flex:none;width:40px;height:24px;border-radius:99px;background:var(--line);position:relative;transition:.2s;margin-top:2px}
   .oneoff .sw:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
@@ -446,6 +447,7 @@
       <div class="pill"><div class="k">收入</div><div class="v inc" id="sumInc">$0</div></div>
     </div>
     <div class="one-line" id="oneLine" hidden>💻 一次性支出另計 <b id="oneSum">$0</b><span>（不算進每月開銷和預算）</span></div>
+    <div class="one-line" id="workLine" hidden>💼 工作支出另計 <b id="workSum">$0</b><span>（不算進每月開銷和預算，結餘有扣）</span></div>
     <div class="one-line" id="savLine" hidden>🌾 存進糧倉 <b class="sav" id="savSum">$0</b><span>（不算開銷，結餘有扣）</span></div>
     <button class="one-line rec-line" id="recLine"></button>
     <div class="budget">
@@ -506,6 +508,8 @@
   </label>
   <div class="hint" id="lifeHint" hidden>🧴 日用品、理髮、洗衣、修繕這類生活開銷都記在「生活」，會讓莊園的雜貨店長大。</div>
   <div class="hint" id="treatHint" hidden>🎁 購物、娛樂這類買給自己開心的花費都記在「犒賞」。沒花犒賞錢的日子，廟口戲台會長大。</div>
+  <div class="hint" id="workHint" hidden>💼 請學生吃喝、發介紹金這類工作花費記在「工作」：不算進每月開銷和預算（結餘照扣），每記一筆學堂前的蒲牢就長大一點。
+    <span class="work-notes"><button type="button" data-n="請學生吃喝">請學生吃喝</button><button type="button" data-n="介紹金">介紹金</button></span></div>
   <div class="hint" id="savHint" hidden>🌾 存錢、定期定額不算開銷和預算（結餘會扣掉），會存進莊園的糧倉。</div>
   <div class="hint" id="recHint" hidden></div>
   <div class="hint" id="oneHint" hidden>💡 這筆金額比較大，要標記成一次性支出嗎？</div>
@@ -692,7 +696,7 @@
   const CATS = {
     expense: [
       ["餐飲","🍱"],["飲料","🧋"],["交通","🚌"],["購物","🎁"],["日用","🧴"],
-      ["居住","🏠"],["醫療","💊"],["教育","📚"],["人情","🧧"],["3C","💻"],["其他","📦"]
+      ["居住","🏠"],["醫療","💊"],["教育","📚"],["人情","🧧"],["3C","💻"],["工作","💼"],["其他","📦"]
     ],
     income: [["薪水","💰"],["獎金","🏆"],["投資","📈"],["兼職","💼"],["其他","📦"]],
     saving: [["定期定額","📈"],["股票","💹"],["存款","🐷"],["定存","🏦"],["其他","🌾"]]
@@ -703,6 +707,9 @@
   const CAT_LABEL = { "日用": "生活", "購物": "犒賞", "娛樂": "犒賞" };
   const catName = c => CAT_LABEL[c] || c;
   const catKey = c => c === "娛樂" ? "購物" : c;   // 統計用：娛樂併進購物
+  // 工作支出（第六批）：請學生吃喝、介紹金。不算每月開銷／預算／報表比較（同一次性），結餘照扣；蒲牢看筆數
+  const isWork = e => e.type === "expense" && e.cat === "工作";
+  const offB = e => !!e.oneoff || isWork(e);   // 不算進每月開銷的支出
   const isTreat = e => e.type === "expense" && (e.cat === "購物" || e.cat === "娛樂");
   const catWords = c => catKey(c) === "購物" ? "犒賞購物娛樂" : catName(c) + c;   // 搜尋用
   const emojiOf = (type, cat) => ((CATS[type] || CATS.expense).find(c => c[0] === catKey(cat)) || ["", "📦"])[1];
@@ -991,14 +998,14 @@
     const thisYm = today.slice(0, 7);
     if (state.budget > 0) {
       const m = {};
-      entries.forEach(e => { const k = e.date.slice(0, 7); m[k] = m[k] || { exp: 0, n: 0 }; m[k].n++; if (e.type === "expense" && !e.oneoff) m[k].exp += e.amount; });
+      entries.forEach(e => { const k = e.date.slice(0, 7); m[k] = m[k] || { exp: 0, n: 0 }; m[k].n++; if (e.type === "expense" && !offB(e)) m[k].exp += e.amount; });
       Object.entries(m).forEach(([k, v]) => { if (k < thisYm && v.n >= 5 && v.exp <= state.budget) { okMonths++; xp += 100; } });
     }
 
     let lvl = 1, rem = xp;
     while (rem >= lvlNeed(lvl)) { rem -= lvlNeed(lvl); lvl++; }
 
-    const monthExp = entries.filter(e => e.type === "expense" && !e.oneoff && e.date.startsWith(thisYm)).reduce((a, e) => a + e.amount, 0);
+    const monthExp = entries.filter(e => e.type === "expense" && !offB(e) && e.date.startsWith(thisYm)).reduce((a, e) => a + e.amount, 0);
     let mood = "new";
     if (entries.length) {
       if (since >= 2) mood = "sad";
@@ -1266,13 +1273,13 @@
   const SCHOOL_NAMES = ["私塾", "學堂", "書院", "藏書閣"];
   const HERB_NAMES = ["幾株小藥草", "一小畦藥草田", "開花的藥草田", "藥草滿園", "百草園＋小藥鋪"];
   const HERBB_NAMES = ["小人參", "大人參", "靈芝", "千年靈芝"];
-  // 每天的帳（排除固定項目自動筆，以 date 算）：省錢日＝支出只有餐飲／交通；養生日＝省錢日且當天支出 ≤ $300；無飲料日＝沒記飲料
+  // 每天的帳（排除固定項目自動筆，以 date 算；工作支出不影響省錢日／養生日）：省錢日＝支出只有餐飲／交通；養生日＝省錢日且當天支出 ≤ $300；無飲料日＝沒記飲料
   // 第五批：無犒賞日＝有記帳（非固定項目）且整天沒有購物／娛樂支出；treatMon 給囚牛用（每月記帳日、犒賞日）
   function dayStats(entries){
     const d = {}, treatDays = new Set();
     entries.forEach(e => { if (!e.date) return; if (isTreat(e)) treatDays.add(e.date);
       if (e.rec) return; const x = d[e.date] = d[e.date] || { ok: true, sum: 0, drink: false };
-      if (e.type === "expense") { if (e.cat !== "餐飲" && e.cat !== "交通") x.ok = false; if (e.cat === "飲料") x.drink = true; x.sum += e.amount; } });
+      if (e.type === "expense" && !isWork(e)) { if (e.cat !== "餐飲" && e.cat !== "交通") x.ok = false; if (e.cat === "飲料") x.drink = true; x.sum += e.amount; } });
     let save = 0, health = 0, noDrink = 0, noTreat = 0; const treatMon = {};
     const TM = ym => treatMon[ym] = treatMon[ym] || { days: 0, treat: 0 };
     Object.entries(d).forEach(([k, x]) => { if (x.ok) { save++; if (x.sum <= 300) health++; } if (!x.drink) noDrink++; if (!treatDays.has(k)) noTreat++; TM(k.slice(0, 7)).days++; });
@@ -1618,11 +1625,12 @@
     return { s, l };
   }
 
-  // ---------- 神獸殿＋培養神獸（22 隻） ----------
+  // ---------- 神獸殿＋培養神獸（23 隻） ----------
   // 進度全部從紀錄即時算；用「歷史最佳」決定階段，所以長大了就不會退回去。
   const B_STAGE = ["尚未出現", "神獸蛋", "幼獸", "少年", "神獸"];
   const stageOfP = p => p <= 0 ? 0 : p < 1 / 3 ? 1 : p < 2 / 3 ? 2 : p < 1 ? 3 : 4;
-  const TEMPLE_TH = [1, 3, 6, 10, 15, 22];
+  const TEMPLE_TH = [1, 3, 6, 10, 15, 23];
+  const PULAO_N = 60;   // 蒲牢：工作支出筆數（記一筆長一點）
   const TEMPLE_NAMES = ["土地公小祠", "小廟落成", "香火漸旺", "兩進大廟", "龍柱剪黏", "香客排隊的大廟", "香火鼎盛"];
   const TEMPLE_FRONT = [2468, 2592];
   const BEASTS = [
@@ -1647,6 +1655,7 @@
     { id: "tianma", em: "🐎", name: "天馬", where: "小錢驛站（尖峰時間跟公車賽跑）", home: [880, 1040], foot: GY, size: 44, speed: 36, egg: ["#f6f8fc", "#9bb8e8"] },
     { id: "chiwen", em: "💧", name: "螭吻", where: "神獸殿屋脊上", home: [2486, 2486], foot: GY - 67, size: 30, still: true, noShadow: true, egg: ["#e6f7f4", "#4fb6d8"], eggAt: [2420, GY] },
     { id: "qiuniu", em: "🎻", name: "囚牛", where: "廟口戲台上（聽戲、拉胡琴）", home: [2818, 2818], foot: GY - 30, size: 36, still: true, egg: ["#f8eccb", "#d8452f"], eggAt: [2674, GY] },
+    { id: "pulao", em: "🔔", name: "蒲牢", where: "學堂前（脖子掛小銅鐘，愛大聲宣傳）", home: [1914, 2070], foot: GY, size: 34, speed: 18, egg: ["#e6f2ee", "#b8862a"] },
     { id: "dragon", em: "🐉", name: "神龍", where: "神獸殿上空的雲（繞廟飛）", home: [2530, 2530], foot: GY - 100, size: 58, fly: true, noShadow: true, egg: ["#e3f6ea", "#2f9a5a"], eggAt: [2644, GY] }
   ];
   const FESTS = ["除夕", "春節", "清明", "端午", "中秋"];
@@ -1660,10 +1669,10 @@
   function beastState(g, entries, saved, ds){
     const today = todayStr(), thisYm = today.slice(0, 7), mon = {};
     const M = k => mon[k] = mon[k] || { n: 0, exp: 0, food: 0, shop: 0, inc: 0, sav: 0, dca: false, days: new Set() };
-    const cats = new Set(), fests = new Set(); let night = 0, morning = 0, notes = 0, train = 0, first = "";
+    const cats = new Set(), fests = new Set(); let night = 0, morning = 0, notes = 0, train = 0, work = 0, first = "";
     entries.forEach(e => {
       if (!e.date) return; const x = M(e.date.slice(0, 7)); x.n++;
-      if (e.type === "expense") { cats.add(catKey(e.cat)); if (!e.oneoff) x.exp += e.amount; if (e.cat === "餐飲") x.food += e.amount; if (isTreat(e)) x.shop += e.amount; if (e.cat === "交通") train++; }
+      if (e.type === "expense") { cats.add(catKey(e.cat)); if (!offB(e)) x.exp += e.amount; if (isWork(e)) work++; if (e.cat === "餐飲") x.food += e.amount; if (isTreat(e)) x.shop += e.amount; if (e.cat === "交通") train++; }
       if (e.type === "income" && e.amount > 0) x.inc += e.amount;
       if (e.type === "saving") { x.sav += e.amount; if (e.cat === "定期定額") x.dca = true; }
       const day = dayOf(e.createdAt || Date.parse(e.date)); M(day.slice(0, 7)).days.add(day); if (!first || day < first) first = day;
@@ -1706,7 +1715,8 @@
       crane: [entries.length / 1000, `累計記帳 ${entries.length} / 1000 筆`],
       tianma: [train / 240, `交通 ${train} / 240 筆（小錢驛站滿級）`],
       chiwen: [ds.noDrink / 90, `沒喝飲料的記帳日 ${Math.min(ds.noDrink, 90)} / 90 天`],
-      qiuniu: [qiuM / 6, `犒賞 ≤ 5 天的月份 ${Math.min(qiuM, 6)} / 6 個月${qiuLast}`]
+      qiuniu: [qiuM / 6, `犒賞 ≤ 5 天的月份 ${Math.min(qiuM, 6)} / 6 個月${qiuLast}`],
+      pulao: [work / PULAO_N, `工作支出（請學生、介紹金）${Math.min(work, PULAO_N)} / ${PULAO_N} 筆`]
     };
     const mk = (b, p, line) => { const pp = Math.max(0, Math.min(1, p || 0));
       return { ...b, p: pp, st: b.id === "phoenix" ? (pp >= 1 ? 4 : 0) : stageOfP(pp), line, tails: nCat }; };
@@ -1716,7 +1726,7 @@
     const iS = list.findIndex(b => b.id === "suanni");
     list[iS] = mk(BEASTS[iS], base ? fl.length / 5 : 0, base ? `五大節日當天記帳：${fl.length ? fl.join("、") : "還沒有"}（${fl.length} / 5）` : "神獸殿蓋好（養成第一隻神獸）後，在除夕、春節、清明、端午、中秋記帳");
     const others = list.filter(b => b.st === 4).length, iD = list.findIndex(b => b.id === "dragon");
-    list[iD] = mk(BEASTS[iD], others / 21, `其他 21 隻神獸養成 ${others} / 21 隻`);
+    list[iD] = mk(BEASTS[iD], others / 22, `其他 22 隻神獸養成 ${others} / 22 隻`);
     const grown = list.filter(b => b.st === 4).length, temple = lvBy(grown, TEMPLE_TH);
     list[iS].foot = temple >= 2 ? GY - 18 : GY - 12;
     // 螭吻蹲在神獸殿屋脊左端；還是土地公小祠時蹲在小祠屋頂
@@ -1751,6 +1761,19 @@
   // ----- 神獸造型（60×60，面向右，腳在 y=58） -----
   const bEye = (x, y, r = 2.6) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#3a2f2a"/><circle cx="${x + r * .35}" cy="${y - r * .35}" r="${r * .35}" fill="#fff"/>`;
   const BEAST_ART = {
+    pulao: a => `<path d="M16 46 Q3 48 4 37 Q5 29 12 32" stroke="#3f8a7a" stroke-width="5.5" fill="none" stroke-linecap="round"/><path d="M4 37 l-3.5 -3.5 l5 -.5Z" fill="#d8452f"/>
+      <ellipse cx="26" cy="44" rx="13.5" ry="11.5" fill="#4f9a8a"/><ellipse cx="30" cy="47" rx="7.5" ry="8" fill="#d4ece0"/>
+      ${[42, 46, 50].map(y => `<path d="M25 ${y} q5 2 10 0" stroke="#a9d4c2" stroke-width="1" fill="none"/>`).join("")}
+      <path d="M25 15 l-6 -3 l4 6 l-7 2 l7 3 l-5 4 l7 0" fill="#d8452f"/>
+      <ellipse cx="17" cy="56" rx="5.5" ry="3" fill="#3f8a7a"/><ellipse cx="33" cy="56.5" rx="5.5" ry="3" fill="#3f8a7a"/>
+      <circle cx="34" cy="22" r="11" fill="#4f9a8a"/><ellipse cx="44" cy="25" rx="8" ry="6.2" fill="#6bb3a0"/>
+      <path d="M45 28.5 Q51 33 56 28.5 Q51 30 45 28.5Z" fill="#8a2a22"/><path d="M47 29.3 l1.2 1.6 l1.2 -1.6" fill="#fff"/><circle cx="49.5" cy="22.5" r=".9" fill="#21504a"/>
+      <path d="M28 12 q-3 -7 1 -11 M28 8 l-3 -2 M32 11 q1 -7 6 -9 M34 6 l3 -1" stroke="#b8862a" stroke-width="2" fill="none" stroke-linecap="round"/>
+      ${bEye(37, 19, 2.4)}<path d="M40 15 q2 -2 4 0" stroke="#21504a" stroke-width="1" fill="none"/>
+      <path d="M55 20 q3 3 .5 7 M58 17 q4.5 5.5 .5 12" stroke="#e0a92a" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      <ellipse cx="28" cy="29" rx="3" ry="2" fill="#f29b8a" opacity=".5"/>
+      <path d="M29 31 q5 3 10 0" stroke="#d8452f" stroke-width="1.6" fill="none"/><path d="M34 33 v2" stroke="#9a6a14" stroke-width="1"/>
+      <path d="M30.5 41 Q30.5 35 34 35 Q37.5 35 37.5 41 Z" fill="#e0a92a" stroke="#9a6a14" stroke-width=".7"/><rect x="29.5" y="40.5" width="9" height="1.6" rx=".7" fill="#b8862a"/><circle cx="34" cy="43" r="1.1" fill="#9a6a14"/>`,
     qiuniu: a => `<path d="M18 50 Q4 53 5 41 Q6 32 14 35" stroke="#c48a2e" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M5 41 l-4 -3 l5 -1Z" fill="#d8452f"/>
       <ellipse cx="27" cy="43" rx="14" ry="13" fill="#d9a441"/><ellipse cx="31" cy="46" rx="8" ry="9" fill="#f6e2a8"/>
       ${[40, 45, 50].map(y => `<path d="M25 ${y} q6 2 12 0" stroke="#e0c27a" stroke-width="1" fill="none"/>`).join("")}
@@ -2516,7 +2539,7 @@
     const ym = todayStr().slice(0, 7);
     let exp = 0, inc = 0, out = 0;
     state.entries.forEach(e => { if (!e.date || !e.date.startsWith(ym)) return;
-      if (e.type === "income") inc += e.amount; else { out += e.amount; if (e.type === "expense" && !e.oneoff) exp += e.amount; } });
+      if (e.type === "income") inc += e.amount; else { out += e.amount; if (e.type === "expense" && !offB(e)) exp += e.amount; } });
     const money = state.budget > 0
       ? (exp <= state.budget ? `💰 本月預算還剩 <b>${fmt(state.budget - exp)}</b>` : `⚠️ 本月超支 <b>${fmt(exp - state.budget)}</b>`)
       : `💰 本月結餘 <b>${inc - out < 0 ? "-" : ""}${fmt(Math.abs(inc - out))}</b>`;
@@ -2683,6 +2706,7 @@
         return `<div class="beast${b.st === 1 ? " egg" : ""}${b.st === 4 ? " grown" : ""}${b.far && md !== "nianfest" ? " far" : ""}${md ? " " + md : ""}" data-b="${b.id}"${md ? ` data-mode="${md}"` : ""}${b.st === 1 ? ` style="--wd:${(-i * 1.37 % 6).toFixed(2)}s"` : ""} role="button" aria-label="${b.name}">`
         + (b.id === "rooster" && b.st === 4 && crow ? `<span class="bsay">喔喔喔～</span>` : "")
         + (b.id === "qiuniu" && b.st === 4 ? `<span class="bsay qnote">🎵</span>` : "")
+        + (b.id === "pulao" && b.st === 4 ? `<span class="bsay qnote">🔔</span>` : "")
         + (md === "nianfest" ? `<span class="nbang">🧨💥 砰！</span>` : "")
         + `<div class="bflip">${beastSVG(b, b.st)}</div></div>`; }).join("");
     }
@@ -2726,20 +2750,20 @@
     const t = todayStr(), ym = t.slice(0, 7), day = +t.slice(8), [y, mo] = ym.split("-").map(Number), pm = mo === 1 ? `${y - 1}-12` : `${y}-${pad(mo - 1)}`;
     const cmp = cat => { let cur = 0, prev = 0; entries.forEach(e => { if (e.type !== "expense" || catKey(e.cat) !== cat || !e.date) return;
       if (e.date.startsWith(ym)) cur += e.amount; else if (e.date.startsWith(pm) && +e.date.slice(8) <= day) prev += e.amount; }); return [cur, prev]; };
-    let morning = 0, night = 0, inc = 0, notes = 0, trans = 0, exp = 0, drink = 0; const days = new Set(), cats = new Set(), rDays = new Set(), dDays = new Set(), tDays = new Set();
+    let morning = 0, night = 0, inc = 0, notes = 0, trans = 0, exp = 0, drink = 0, work = 0; const days = new Set(), cats = new Set(), rDays = new Set(), dDays = new Set(), tDays = new Set();
     entries.forEach(e => {
       if (e.type === "expense") cats.add(catKey(e.cat));
       if (!e.rec && e.note && String(e.note).trim()) notes++;
       if (!e.date || !e.date.startsWith(ym)) return;
       days.add(e.date);
       if (e.type === "income") inc += e.amount;
-      if (e.type === "expense") { if (!e.oneoff) exp += e.amount; if (e.cat === "交通") trans++; if (e.cat === "飲料") { drink += e.amount; if (!e.rec) dDays.add(e.date); } if (isTreat(e)) tDays.add(e.date); }
+      if (e.type === "expense") { if (!offB(e)) exp += e.amount; if (isWork(e)) work++; if (e.cat === "交通") trans++; if (e.cat === "飲料") { drink += e.amount; if (!e.rec) dDays.add(e.date); } if (isTreat(e)) tDays.add(e.date); }
       if (!e.rec) rDays.add(e.date);
       if (!e.rec && e.createdAt) { const h = new Date(e.createdAt).getHours(); if (h < 9) morning++; if (h >= 21) night++; }
     });
     return { g, m, food: cmp("餐飲"), shop: cmp("購物"), morning, night, inc, notes, trans, exp, days: days.size, nCat: Math.min(9, cats.size),
       total: entries.length, saved: m.saved, seen: state.seen.length, seenThis: state.seen.includes(ym), today: entries.filter(e => e.date === t).length,
-      left: state.budget > 0 ? state.budget - exp : null, name: state.petName, drink, noDrink: [...rDays].filter(d => !dDays.has(d)).length, treat: tDays.size };
+      left: state.budget > 0 ? state.budget - exp : null, name: state.petName, drink, noDrink: [...rDays].filter(d => !dDays.has(d)).length, treat: tDays.size, work };
   }
   const lessTxt = ([cur, prev], what) => prev > 0 && cur < prev ? `這個月${what}比上個月同期少 ${fmt(prev - cur)}！` : prev > 0 ? `這個月${what}比上個月同期多了 ${fmt(cur - prev)}…` : `這個月${what}記了 ${fmt(cur)}`;
   // 每隻神獸自己最愛聊的話題（帶入真實的帳）
@@ -2760,6 +2784,7 @@
     tianma: c => `這個月交通記了 ${c.trans} 筆，跑得比公車快！`,
     suanni: c => `神獸殿已經有 ${c.m.grown} 隻神獸了，香火好旺 🏮`,
     chiwen: c => `這個月 ${c.noDrink} 天沒喝飲料，水最好喝 💧`,
+    pulao: c => c.work ? `這個月為學生花了 ${c.work} 筆，名聲傳出去囉 🔔` : "這個月還沒請學生，下次記得記在「工作」喔 🔔",
     qiuniu: c => c.treat ? `這個月才犒賞 ${c.treat} 天，我拉一首給你聽 🎵` : "這個月一天都沒犒賞，我拉一首最好聽的 🎵"
   };
   const REPLY = ["真的假的！好厲害", "我也要努力！", "主人好棒 ✨", "嗯嗯，繼續保持～", "那我們一起加油！", "聽起來不錯耶 👍"];
@@ -2778,6 +2803,8 @@
     ["suanni", "kirin", c => [["a", TOPIC.suanni(c)], ["b", "我也想去上香～"]]],
     ["jingwei", "koi", c => [["a", TOPIC.jingwei(c)], ["b", TOPIC.koi(c)]]],
     ["qiuniu", "chiwen", c => [["a", TOPIC.qiuniu(c)], ["b", TOPIC.chiwen(c)], ["a", "大哥管玩、九弟管喝，主人的荷包我們兄弟顧 🎵"], ["b", "哥，你拉琴我在屋脊上聽得到 💧"]]],
+    ["pulao", "qiuniu", c => [["a", TOPIC.pulao(c)], ["b", "老三你小聲一點，我在拉琴 🎵"], ["a", "大哥，我一吼學生就來了嘛 🔔"]]],
+    ["pulao", "baize", c => [["a", TOPIC.pulao(c)], ["b", "學堂的學生越來越多了 📜"], ["a", "請客是工作，不算主人亂花錢喔"]]],
     ["qiuniu", "tiger", c => [["a", TOPIC.qiuniu(c)], ["b", TOPIC.tiger(c)], ["a", "不花錢也能聽戲，最划算 🎵"]]],
     ["chiwen", "kirin", c => [["a", TOPIC.chiwen(c)], ["b", c.drink ? `這個月飲料花了 ${fmt(c.drink)}，喝水省好多～` : "這個月一杯飲料都沒買耶！"], ["a", "饕餮管吃，我管喝 💧"]]]
   ];
@@ -2899,7 +2926,7 @@
       <div class="bs-top"><b>${b.name}</b><span class="bs-st">${b.id === "phoenix" && !b.st ? "還在長大" : B_STAGE[b.st]}</span></div>
       <div class="bs-line">${esc(b.line)}</div><span class="xpbar"><i style="width:${(b.p * 100).toFixed(1)}%"></i></span>
       <div class="bs-where">🏡 ${esc(b.where)}</div></div></div>`).join("")
-      + `<p class="bs-more">${m.grown >= 22 ? "🐉 二十二隻神獸全員到齊，神龍繞著神獸殿飛！" : "長成 21 隻之後，神龍會降臨神獸殿 🐉"}</p>`;
+      + `<p class="bs-more">${m.grown >= 23 ? "🐉 二十三隻神獸全員到齊，神龍繞著神獸殿飛！" : "長成 22 隻之後，神龍會降臨神獸殿 🐉"}</p>`;
     openSheet($("bsSheet"));
   }
 
@@ -2952,15 +2979,17 @@
     if (reportOpen) renderReport();
     $("monthLabel").textContent = `${state.ym[0]} 年 ${state.ym[1]} 月`;
     const list = monthEntries();
-    let exp = 0, inc = 0, one = 0, sav = 0;
-    list.forEach(e => e.type === "income" ? inc += e.amount : e.type === "saving" ? sav += e.amount : e.oneoff ? one += e.amount : exp += e.amount);
+    let exp = 0, inc = 0, one = 0, sav = 0, wk = 0;
+    list.forEach(e => e.type === "income" ? inc += e.amount : e.type === "saving" ? sav += e.amount : e.oneoff ? one += e.amount : isWork(e) ? wk += e.amount : exp += e.amount);
     $("sumExp").textContent = fmt(exp);
     $("sumInc").textContent = fmt(inc);
     $("oneLine").hidden = !one;
     $("oneSum").textContent = fmt(one);
+    $("workLine").hidden = !wk;
+    $("workSum").textContent = fmt(wk);
     $("savLine").hidden = !sav;
     $("savSum").textContent = fmt(sav);
-    const bal = inc - exp - one - sav;
+    const bal = inc - exp - one - wk - sav;
     $("bal").textContent = (bal < 0 ? "-" : "") + fmt(Math.abs(bal));
     $("bal").className = "bal " + (bal < 0 ? "exp" : "");
 
@@ -2993,7 +3022,7 @@
     // categories
     const t = state.catTab;
     const byCat = {};
-    list.filter(e => e.type === t && !e.oneoff).forEach(e => { const c = catKey(e.cat); byCat[c] = (byCat[c] || 0) + e.amount; });
+    list.filter(e => e.type === t && !offB(e)).forEach(e => { const c = catKey(e.cat); byCat[c] = (byCat[c] || 0) + e.amount; });
     const total = Object.values(byCat).reduce((a, b) => a + b, 0);
     const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
     const max = rows.length ? rows[0][1] : 1;
@@ -3062,7 +3091,8 @@
   const form = { id: null, type: "expense", cat: "餐飲" };
   function paintType(){
     document.querySelectorAll("#entrySeg button").forEach(b => b.classList.toggle("on", b.dataset.type === form.type));
-    $("oneoffRow").hidden = form.type !== "expense";
+    $("oneoffRow").hidden = form.type !== "expense" || form.cat === "工作";
+    $("workHint").hidden = !(form.type === "expense" && form.cat === "工作");
     $("savHint").hidden = form.type !== "saving" || !$("recHint").hidden;
     $("lifeHint").hidden = !(form.type === "expense" && form.cat === "日用");
     $("treatHint").hidden = !(form.type === "expense" && form.cat === "購物");
@@ -3076,10 +3106,12 @@
   });
   function updateHint(){
     const amt = Number(($("amt").value || "").replace(/[,\s]/g, ""));
-    $("oneHint").hidden = !($("recHint").hidden && form.type === "expense" && !$("oneoff").checked && (amt >= 10000 || form.cat === "3C" && amt >= 3000));
+    $("oneHint").hidden = !($("recHint").hidden && form.type === "expense" && form.cat !== "工作" && !$("oneoff").checked && (amt >= 10000 || form.cat === "3C" && amt >= 3000));
   }
   $("amt").addEventListener("input", updateHint);
   $("oneoff").addEventListener("change", updateHint);
+  $("workHint").onclick = e => { const b = e.target.closest("button[data-n]"); if (!b) return;
+    const n = $("note"), cur = n.value.trim(); n.value = cur && !cur.startsWith(b.dataset.n) ? `${b.dataset.n} ${cur}` : cur || b.dataset.n; n.focus(); };
   $("catPick").onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
     form.cat = b.dataset.c; paintType();
@@ -3125,7 +3157,7 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $("err").textContent = "請選擇日期"; return; }
     const old = form.id ? state.entries.get(form.id) : null;
     const e = {
-      id: form.id || newId(), type: form.type, cat: form.cat, oneoff: form.type === "expense" && $("oneoff").checked,
+      id: form.id || newId(), type: form.type, cat: form.cat, oneoff: form.type === "expense" && form.cat !== "工作" && $("oneoff").checked,
       amount: Math.round(amount * 100) / 100, date, note: $("note").value.trim(),
       createdAt: old ? old.createdAt : Date.now()
     };
@@ -3201,7 +3233,8 @@
   function monthStats([y, m], dayLimit){
     const k = ymOf(y, m);
     const list = [...state.entries.values()].filter(e => e.date && e.date.startsWith(k) && (!dayLimit || +e.date.slice(8, 10) <= dayLimit));
-    const exp = list.filter(e => e.type === "expense" && !e.oneoff), inc = list.filter(e => e.type === "income");
+    const exp = list.filter(e => e.type === "expense" && !offB(e)), inc = list.filter(e => e.type === "income");
+    const work = list.filter(e => isWork(e) && !e.oneoff);
     const oneoff = list.filter(e => e.type === "expense" && e.oneoff);
     const savSum = list.filter(e => e.type === "saving").reduce((s, e) => s + e.amount, 0);
     const recSum = exp.filter(e => e.rec).reduce((s, e) => s + e.amount, 0);
@@ -3212,7 +3245,7 @@
     const daily = Array.from({ length: daysIn }, () => ({ amt: 0, n: 0 }));
     exp.forEach(e => { const d = +e.date.slice(8, 10); if (daily[d - 1]) { daily[d - 1].amt += e.amount; daily[d - 1].n++; } });
     const recDays = new Set(list.map(e => e.date)).size;
-    return { y, m, list, exp, recSum, savSum, expSum: sum(exp), oneoff, oneSum: sum(oneoff), incSum: sum(inc), byCat, daily, daysIn, recDays };
+    return { y, m, list, exp, recSum, savSum, expSum: sum(exp), oneoff, oneSum: sum(oneoff), work, workSum: sum(work), incSum: sum(inc), byCat, daily, daysIn, recDays };
   }
   function barPath(x, y, w, h, r){
     if (h <= 0) return "";
@@ -3238,7 +3271,7 @@
     const prevFull = monthStats(addMonth(state.ym, -1));
     const prev = isThisMonth ? monthStats(addMonth(state.ym, -1), daysPassed) : prevFull;   // 本月只跟上個月「同期」比
     const avg = cur.expSum / daysPassed;
-    const bal = cur.incSum - cur.expSum - cur.oneSum - cur.savSum;
+    const bal = cur.incSum - cur.expSum - cur.oneSum - cur.workSum - cur.savSum;
     const g = computeGame();
     reportSamePeriod = isThisMonth;
 
@@ -3302,6 +3335,14 @@
         <div class="note">已另外列出，不影響上面的開銷、預算、每日圖表和跟上個月的比較；結餘有扣掉。</div>
       </section>` : ""}
 
+      ${cur.work.length ? `<section class="card top5">
+        <div class="sec-title"><h2>💼 工作支出</h2><span>${cur.work.length} 筆・合計 ${fmt(cur.workSum)}</span></div>
+        ${[...cur.work].sort((a, b) => b.amount - a.amount).map(e => `<div class="item"><span class="ic">💼</span>
+          <span class="mid"><div class="c">${esc(e.note || "工作")}</div><div class="n">${+e.date.slice(5, 7)}/${+e.date.slice(8)}</div></span>
+          <span class="a">${fmt(e.amount)}</span></div>`).join("")}
+        <div class="note">請學生、介紹金這類工作花費另外列出，不算進開銷和預算；結餘有扣掉。</div>
+      </section>` : ""}
+
       <section class="card">
         <div class="sec-title"><h2>每日支出</h2><span>點長條看明細</span></div>
         <div class="chart" id="chDaily"></div>
@@ -3322,9 +3363,9 @@
       <section class="card">
         <div class="sec-title"><h2>近 6 個月開銷</h2>${state.budget > 0 ? `<span>紅色虛線＝預算</span>` : ""}</div>
         <div class="chart" id="chTrend"></div>
-        <table class="mt"><thead><tr><th>月份</th><th>收入</th><th>開銷</th><th>固定</th><th>一次性</th><th>結餘</th></tr></thead><tbody>
-          ${months.slice().reverse().map(s => { const b = s.incSum - s.expSum - s.oneSum - s.savSum; return `<tr class="${s.y === y && s.m === m ? "cur" : ""}"><td>${s.y !== y ? s.y + "/" : ""}${s.m} 月</td>
-            <td>${fmt(s.incSum)}</td><td>${fmt(s.expSum)}</td><td>${s.recSum ? fmt(s.recSum) : "—"}</td><td>${s.oneSum ? fmt(s.oneSum) : "—"}</td><td>${b < 0 ? "-" : ""}${fmt(Math.abs(b))}</td></tr>`; }).join("")}
+        <table class="mt"><thead><tr><th>月份</th><th>收入</th><th>開銷</th><th>固定</th><th>另計</th><th>結餘</th></tr></thead><tbody>
+          ${months.slice().reverse().map(s => { const b = s.incSum - s.expSum - s.oneSum - s.workSum - s.savSum; return `<tr class="${s.y === y && s.m === m ? "cur" : ""}"><td>${s.y !== y ? s.y + "/" : ""}${s.m} 月</td>
+            <td>${fmt(s.incSum)}</td><td>${fmt(s.expSum)}</td><td>${s.recSum ? fmt(s.recSum) : "—"}</td><td>${s.oneSum + s.workSum ? fmt(s.oneSum + s.workSum) : "—"}</td><td>${b < 0 ? "-" : ""}${fmt(Math.abs(b))}</td></tr>`; }).join("")}
         </tbody></table>
       </section>`;
 
@@ -3552,12 +3593,12 @@
     if (state.sweep >= last) return;
     const st = monthStats(last.split("-").map(Number));
     if (!st.list.length) return;   // 上個月沒記帳就不問
-    const bal = st.incSum - st.expSum - st.oneSum - st.savSum;
+    const bal = st.incSum - st.expSum - st.oneSum - st.workSum - st.savSum;
     if (bal <= 0) { state.sweep = last; putSettings(); return; }
     sweepYm = last;
     const mo = +last.slice(5);
     $("swTitle").textContent = `${mo} 月結餘 ${fmt(bal)}`;
-    $("swLead").textContent = `${state.petName}幫你算好了：${mo} 月收入扣掉開銷${st.oneSum ? "、一次性支出" : ""}${st.savSum ? "和已經存的錢" : ""}，還剩 ${fmt(bal)}。要把它存進莊園的糧倉嗎？`;
+    $("swLead").textContent = `${state.petName}幫你算好了：${mo} 月收入扣掉開銷${st.oneSum ? "、一次性支出" : ""}${st.workSum ? "、工作支出" : ""}${st.savSum ? "和已經存的錢" : ""}，還剩 ${fmt(bal)}。要把它存進莊園的糧倉嗎？`;
     $("swAmt").value = Math.round(bal); $("swErr").textContent = "";
     openSheet($("swSheet"));
   }
