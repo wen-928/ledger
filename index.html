@@ -749,7 +749,7 @@
   };
 
   // ---------- storage ----------
-  const APP_VER = "v18";   // 跟 sw.js 的 VERSION 一起 +1，給使用者確認有沒有更新到
+  const APP_VER = "v19";   // 跟 sw.js 的 VERSION 一起 +1，給使用者確認有沒有更新到
   const LS_KEY = "ledger.v1";
   const local = {
     load(){ try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch { return null; } },
@@ -901,7 +901,8 @@
       state.entries = m; local.save(); render();
       checkReady();
     }, err => { setSync("⚠️ 同步失敗"); handleWriteErr(err); }));
-    unsubs.push(F.onSnapshot(sdoc, s => {
+    // includeMetadataChanges：本機快取跟雲端一樣時，沒有這個就不會再收到「伺服器確認」的通知，cloudReady 永遠不會變 true
+    unsubs.push(F.onSnapshot(sdoc, { includeMetadataChanges: true }, s => {
       if (s.exists()) {
         const d = s.data(); state.budget = typeof d.budget === "number" ? d.budget : 0;
         if (typeof d.petName === "string" && d.petName) state.petName = d.petName.slice(0, 10);
